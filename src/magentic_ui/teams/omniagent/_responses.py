@@ -504,11 +504,7 @@ class OmniResponses:
                     # without it token accounting resets to 0 and
                     # ``maybe_compact`` never fires.
                     stream_options={"include_usage": True},
-                    **(
-                        {"extra_body": extra_body}
-                        if extra_body is not None
-                        else {}
-                    ),
+                    extra_body=extra_body,
                 ) as stream:
                     async for kind, payload in self._consume_stream(stream):
                         if kind == "state":
