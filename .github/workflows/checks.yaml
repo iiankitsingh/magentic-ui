@@ -33,7 +33,7 @@ jobs:
       - name: Run format check
         run: |
           source .venv/bin/activate
-          poe fmt --check
+          poe fmt --diff
 
   python-lint:
     runs-on: ubuntu-latest
