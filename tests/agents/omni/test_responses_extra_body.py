@@ -15,7 +15,10 @@ from typing import Any, cast
 import pytest
 from openai import AsyncOpenAI
 
-from magentic_ui.teams.omniagent._responses import OmniResponses, _vllm_extra_body
+from magentic_ui.teams.omniagent._responses import (
+    OmniResponses,
+    _vllm_extra_body,
+)
 
 _VLLM_EXTRA_BODY = {
     "top_k": 20,
