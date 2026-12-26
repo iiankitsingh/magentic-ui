@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import json
 import logging
 import re
@@ -21,6 +22,7 @@ from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
+from urllib.parse import urlparse
 
 import openai
 from openai import AsyncOpenAI
@@ -109,6 +111,50 @@ def _is_context_length_exceeded(error: openai.BadRequestError) -> bool:
     if error.code == "context_length_exceeded":
         return True
     return "maximum context length" in (error.message or "")
+
+
+def _is_local_or_vllm_endpoint(base_url: object) -> bool:
+    """Return whether ``base_url`` looks like a local or vLLM endpoint.
+
+    The ``top_k``, ``min_p`` and ``chat_template_kwargs`` sampling fields
+    are vLLM extensions, not part of the OpenAI API: hosted endpoints
+    such as ``api.openai.com`` reject them with HTTP 400. They are
+    therefore only sent to endpoints that are recognisably local
+    (loopback, private-network, link-local or ``.local`` hosts, as a
+    self-hosted vLLM server normally is) or whose hostname identifies
+    them as vLLM. Any other endpoint is treated as a hosted
+    OpenAI-compatible API and does not receive the fields.
+    """
+    if base_url is None:
+        return False
+    host = (urlparse(str(base_url)).hostname or "").lower()
+    if not host:
+        return False
+    if host in {"localhost", "host.docker.internal"} or host.endswith(".local"):
+        return True
+    if "vllm" in host:
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return (
+        address.is_loopback
+        or address.is_private
+        or address.is_link_local
+        or address.is_unspecified
+    )
+
+
+def _vllm_extra_body(base_url: object) -> dict[str, Any] | None:
+    """vLLM-only ``extra_body`` for ``base_url``, or ``None`` to omit it."""
+    if not _is_local_or_vllm_endpoint(base_url):
+        return None
+    return {
+        "top_k": 20,
+        "min_p": 0,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
 
 
 class OmniResponses:
@@ -441,6 +487,7 @@ class OmniResponses:
             RuntimeError: If every attempt hit a transient error.
             openai.OpenAIError: On any permanent error.
         """
+        extra_body = _vllm_extra_body(getattr(self._client, "base_url", None))
         attempt = 0
         last_error: Exception | None = None
         while True:
@@ -457,11 +504,11 @@ class OmniResponses:
                     # without it token accounting resets to 0 and
                     # ``maybe_compact`` never fires.
                     stream_options={"include_usage": True},
-                    extra_body={
-                        "top_k": 20,
-                        "min_p": 0,
-                        "chat_template_kwargs": {"enable_thinking": False},
-                    },
+                    **(
+                        {"extra_body": extra_body}
+                        if extra_body is not None
+                        else {}
+                    ),
                 ) as stream:
                     async for kind, payload in self._consume_stream(stream):
                         if kind == "state":
