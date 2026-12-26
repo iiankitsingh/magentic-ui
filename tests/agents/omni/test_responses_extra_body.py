@@ -43,9 +43,7 @@ class _FakeStream:
     async def get_final_completion(self) -> Any:
         return SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))],
-            usage=SimpleNamespace(
-                prompt_tokens=1, completion_tokens=1, total_tokens=2
-            ),
+            usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2),
         )
 
 
