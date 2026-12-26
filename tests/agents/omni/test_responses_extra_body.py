@@ -78,7 +78,8 @@ def _stream_kwargs(base_url: str) -> dict[str, Any]:
 
 def test_openai_endpoint_omits_vllm_extra_body() -> None:
     kwargs = _stream_kwargs("https://api.openai.com/v1")
-    assert "extra_body" not in kwargs
+    # ``extra_body=None`` is the SDK default and is omitted from the request.
+    assert kwargs["extra_body"] is None
 
 
 def test_local_vllm_endpoint_keeps_vllm_extra_body() -> None:
